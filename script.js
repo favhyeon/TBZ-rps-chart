@@ -222,6 +222,13 @@ const TABLE_MAX_WIDTH = 1500;
 
 let currentTarget = null; // { type: "cell", td } | { type: "row", index } | { type: "col", index }
 let currentTab = "rps";
+
+/* applyTableWidth/createTable에서 사용하는 값이라, 이 값들을 실제로
+   호출하는 아래쪽 createTable() 최초 실행 시점보다 반드시 먼저
+   선언되어 있어야 한다(그렇지 않으면 TDZ로 인해
+   "Cannot access 'lastColCount' before initialization" 에러가 나면서
+   이 시점 이후의 모든 스크립트 실행이 멈춘다). */
+let lastColCount = 0;
 let currentPhotoIndex = null;
 let currentBlobUrl = null; // 저장 미리보기/다운로드에 쓰이는 Blob URL (재사용 전 해제)
 
@@ -381,8 +388,6 @@ tabLr.addEventListener("click", () => switchTab("lr"));
 /* ==========================================
    덥페스 취향표 - 표 생성
 ========================================== */
-
-let lastColCount = 0;
 
 /* 표시 중인 열(멤버) 개수에 맞춰 표의 실제 너비를 계산해서 적용한다.
    칸 하나의 가로 크기(CELL_WIDTH)는 항상 고정하고, 표 전체 너비만
