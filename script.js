@@ -175,6 +175,15 @@ const scaleWrap = document.getElementById("scaleWrap");
 const MOBILE_BREAKPOINT = 768;
 const DESKTOP_CAPTURE_WIDTH = 1600;
 
+/* 표 한 칸의 가로 크기를 고정하는 기준값.
+   CELL_WIDTH는 멤버 12인 전체가 표시될 때의 칸 크기(약 112px)와 동일하게 맞춰서,
+   멤버 수가 줄어도(예: 기본 9인) 칸이 옆으로 늘어나지 않고
+   표 전체 너비만 줄어들도록 한다. FIRST_COL_WIDTH는 CSS의
+   th:first-child width(160px)와 반드시 같은 값으로 유지해야 한다. */
+const CELL_WIDTH = 112;
+const FIRST_COL_WIDTH = 160;
+const TABLE_MAX_WIDTH = 1500;
+
 let currentTarget = null; // { type: "cell", td } | { type: "row", index } | { type: "col", index }
 let currentTab = "rps";
 let currentPhotoIndex = null;
@@ -337,6 +346,30 @@ tabLr.addEventListener("click", () => switchTab("lr"));
    덥페스 취향표 - 표 생성
 ========================================== */
 
+let lastColCount = 0;
+
+/* 표시 중인 열(멤버) 개수에 맞춰 표의 실제 너비를 계산해서 적용한다.
+   칸 하나의 가로 크기(CELL_WIDTH)는 항상 고정하고, 표 전체 너비만
+   늘리거나 줄여서 멤버 수가 적을 때 칸이 길쭉해지는 것을 막는다.
+   단, 모바일(화면 폭이 좁을 때)에서는 CSS 반응형 규칙(width:100%)이
+   그대로 적용되도록 인라인 스타일을 비워둔다. */
+function applyTableWidth(colCount) {
+    lastColCount = colCount;
+
+    const screenWidth = Math.min(
+        window.innerWidth,
+        document.documentElement.clientWidth
+    );
+
+    if (screenWidth <= MOBILE_BREAKPOINT) {
+        table.style.width = "";
+        return;
+    }
+
+    const width = Math.min(TABLE_MAX_WIDTH, FIRST_COL_WIDTH + CELL_WIDTH * colCount);
+    table.style.width = `${width}px`;
+}
+
 function createTable() {
     table.innerHTML = "";
 
@@ -401,6 +434,8 @@ function createTable() {
 
         table.appendChild(tr);
     });
+
+    applyTableWidth(visibleColIndexes.length);
 }
 
 /* ==========================================
@@ -980,8 +1015,11 @@ function fitCaptureArea() {
         area.style.transformOrigin = "";
         wrap.style.width = "";
         wrap.style.height = "";
+        applyTableWidth(lastColCount);
         return;
     }
+
+    applyTableWidth(lastColCount);
 
     const scale = Math.min(1, screenWidth / DESKTOP_CAPTURE_WIDTH);
 
