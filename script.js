@@ -173,7 +173,7 @@ const scaleWrap = document.getElementById("scaleWrap");
 /* CSS의 @media (max-width: 768px)과 동일한 기준.
    이 폭 이하에서는 JS로 축소하지 않고, 반응형 레이아웃을 그대로 사용한다. */
 const MOBILE_BREAKPOINT = 768;
-const DESKTOP_CAPTURE_WIDTH = 1100;
+const DESKTOP_CAPTURE_WIDTH = 1600;
 
 let currentTarget = null; // { type: "cell", td } | { type: "row", index } | { type: "col", index }
 let currentTab = "rps";
@@ -280,6 +280,8 @@ function setMemberIncluded(index, included) {
     }
     saveHiddenState();
     createTable();
+    createLrGrid();
+    fitCaptureArea();
 }
 
 const withdrawnToggleMap = [
@@ -547,6 +549,7 @@ function renderModalExtra(titleText) {
         }
         saveHiddenState();
         createTable();
+        fitCaptureArea();
         modal.classList.add("hidden");
     });
 
@@ -628,112 +631,147 @@ function defaultAvatar(name, color) {
    공수 취향표 - 그리드 생성
 ========================================== */
 
+/* 현재 표시 대상인 멤버 인덱스 목록.
+   탈퇴 멤버 포함 체크박스(및 행 숨기기)에 따라 hiddenRows에서 제외된 멤버만 남긴다. */
+function getVisibleMemberIndexes() {
+    return members.map((_, i) => i).filter(i => !hiddenRows.has(i));
+}
+
+/* 멤버 수에 맞춰 3개 컬럼에 나눠 담을 인원 수를 계산한다.
+   12명 -> 4-4-4, 11명 -> 4-4-3, 10명 -> 4-3-3, 9명 -> 3-3-3
+   (앞쪽 컬럼부터 한 명씩 더 채우는 방식이라 어떤 인원 수에도 자연스럽게 대응된다) */
+function getLrColumnCounts(total) {
+    const columnTotal = 3;
+    const base = Math.floor(total / columnTotal);
+    const remainder = total % columnTotal;
+
+    return Array.from({ length: columnTotal }, (_, i) => base + (i < remainder ? 1 : 0));
+}
+
+function buildLrRow(index) {
+    const member = members[index];
+
+    const row = document.createElement("div");
+    row.className = "lr-row";
+
+    /* 아바타 */
+    const avatar = document.createElement("div");
+    avatar.className = "lr-avatar";
+    avatar.dataset.index = index;
+
+    const img = document.createElement("img");
+    img.src = lrData.photos[index] || defaultPhotos[index];
+    img.alt = member;
+    img.onerror = () => {
+        img.onerror = null;
+        img.src = defaultAvatar(member, memberColors[index % memberColors.length]);
+    };
+    avatar.appendChild(img);
+
+    const editHint = document.createElement("div");
+    editHint.className = "avatar-edit";
+    editHint.textContent = "사진 변경";
+    avatar.appendChild(editHint);
+
+    avatar.addEventListener("click", () => {
+        currentPhotoIndex = index;
+        photoInput.value = "";
+        photoInput.click();
+    });
+
+    row.appendChild(avatar);
+
+    /* 오른쪽 내용 (바 + 텍스트) */
+    const content = document.createElement("div");
+    content.className = "lr-content";
+
+    const barWrap = document.createElement("div");
+    barWrap.className = "lr-bar-wrap";
+
+    const labelL = document.createElement("span");
+    labelL.className = "lr-label-l";
+    labelL.textContent = "L";
+
+    const bar = document.createElement("div");
+    bar.className = "lr-bar";
+    bar.dataset.index = index;
+
+    const filledCells = lrData.cells[index] || [];
+
+    for (let c = 0; c < LR_CELL_COUNT; c++) {
+        const cell = document.createElement("div");
+        cell.className = "lr-cell";
+        cell.dataset.cell = c;
+
+        if (filledCells[c]) {
+            cell.classList.add("filled");
+        }
+
+        cell.addEventListener("click", () => {
+            toggleLrCell(index, c, cell);
+        });
+
+        bar.appendChild(cell);
+    }
+
+    const labelR = document.createElement("span");
+    labelR.className = "lr-label-r";
+    labelR.textContent = "R";
+
+    barWrap.appendChild(labelL);
+    barWrap.appendChild(bar);
+    barWrap.appendChild(labelR);
+
+    const textWrap = document.createElement("div");
+    textWrap.className = "lr-text-wrap";
+
+    const text = document.createElement("textarea");
+    text.className = "lr-text";
+    text.rows = 5;
+    text.maxLength = 150;
+    text.placeholder = "자유롭게 적어보세요";
+    text.value = lrData.texts[index] || "";
+    text.dataset.index = index;
+
+    const charCount = document.createElement("span");
+    charCount.className = "lr-char-count";
+    charCount.textContent = `${text.value.length}/150`;
+
+    text.addEventListener("input", () => {
+        lrData.texts[index] = text.value;
+        charCount.textContent = `${text.value.length}/150`;
+        saveLrData();
+        autoResizeTextarea(text);
+    });
+
+    textWrap.appendChild(text);
+    textWrap.appendChild(charCount);
+
+    content.appendChild(barWrap);
+    content.appendChild(textWrap);
+
+    row.appendChild(content);
+
+    return row;
+}
+
 function createLrGrid() {
     lrGrid.innerHTML = "";
 
-    members.forEach((member, index) => {
-        const row = document.createElement("div");
-        row.className = "lr-row";
+    const visibleIndexes = getVisibleMemberIndexes();
+    const columnCounts = getLrColumnCounts(visibleIndexes.length);
 
-        /* 아바타 */
-        const avatar = document.createElement("div");
-        avatar.className = "lr-avatar";
-        avatar.dataset.index = index;
+    let cursor = 0;
+    columnCounts.forEach(count => {
+        const column = document.createElement("div");
+        column.className = "lr-column";
 
-        const img = document.createElement("img");
-        img.src = lrData.photos[index] || defaultPhotos[index];
-        img.alt = member;
-        img.onerror = () => {
-            img.onerror = null;
-            img.src = defaultAvatar(member, memberColors[index % memberColors.length]);
-        };
-        avatar.appendChild(img);
-
-        const editHint = document.createElement("div");
-        editHint.className = "avatar-edit";
-        editHint.textContent = "사진 변경";
-        avatar.appendChild(editHint);
-
-        avatar.addEventListener("click", () => {
-            currentPhotoIndex = index;
-            photoInput.value = "";
-            photoInput.click();
+        visibleIndexes.slice(cursor, cursor + count).forEach(index => {
+            column.appendChild(buildLrRow(index));
         });
+        cursor += count;
 
-        row.appendChild(avatar);
-
-        /* 오른쪽 내용 (바 + 텍스트) */
-        const content = document.createElement("div");
-        content.className = "lr-content";
-
-        const barWrap = document.createElement("div");
-        barWrap.className = "lr-bar-wrap";
-
-        const labelL = document.createElement("span");
-        labelL.className = "lr-label-l";
-        labelL.textContent = "L";
-
-        const bar = document.createElement("div");
-        bar.className = "lr-bar";
-        bar.dataset.index = index;
-
-        const filledCells = lrData.cells[index] || [];
-
-        for (let c = 0; c < LR_CELL_COUNT; c++) {
-            const cell = document.createElement("div");
-            cell.className = "lr-cell";
-            cell.dataset.cell = c;
-
-            if (filledCells[c]) {
-                cell.classList.add("filled");
-            }
-
-            cell.addEventListener("click", () => {
-                toggleLrCell(index, c, cell);
-            });
-
-            bar.appendChild(cell);
-        }
-
-        const labelR = document.createElement("span");
-        labelR.className = "lr-label-r";
-        labelR.textContent = "R";
-
-        barWrap.appendChild(labelL);
-        barWrap.appendChild(bar);
-        barWrap.appendChild(labelR);
-
-        const textWrap = document.createElement("div");
-        textWrap.className = "lr-text-wrap";
-
-        const text = document.createElement("textarea");
-        text.className = "lr-text";
-        text.rows = 5;
-        text.maxLength = 150;
-        text.placeholder = "자유롭게 적어보세요";
-        text.value = lrData.texts[index] || "";
-        text.dataset.index = index;
-
-        const charCount = document.createElement("span");
-        charCount.className = "lr-char-count";
-        charCount.textContent = `${text.value.length}/150`;
-
-        text.addEventListener("input", () => {
-            lrData.texts[index] = text.value;
-            charCount.textContent = `${text.value.length}/150`;
-            saveLrData();
-            autoResizeTextarea(text);
-        });
-
-        textWrap.appendChild(text);
-        textWrap.appendChild(charCount);
-
-        content.appendChild(barWrap);
-        content.appendChild(textWrap);
-
-        row.appendChild(content);
-
-        lrGrid.appendChild(row);
+        lrGrid.appendChild(column);
     });
 
     /* 저장돼 있던 글이 여러 줄이어도 처음부터 잘리지 않도록,
@@ -794,16 +832,24 @@ resetBtn.addEventListener("click", () => {
         localStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem(HIDDEN_KEY);
         saveData = {};
-        hiddenRows = new Set();
-        hiddenCols = new Set();
+        hiddenRows = new Set(WITHDRAWN_INDEXES);
+        hiddenCols = new Set(WITHDRAWN_INDEXES);
         historyStack = [];
         redoStack = [];
         updateNavButtons();
+
+        withdrawnToggleMap.forEach(({ el, index }) => {
+            if (el) el.checked = !hiddenRows.has(index);
+        });
+
         createTable();
+        createLrGrid();
+        fitCaptureArea();
     } else {
         localStorage.removeItem(LR_STORAGE_KEY);
         lrData = { texts: {}, cells: {}, photos: {} };
         createLrGrid();
+        fitCaptureArea();
     }
 });
 
