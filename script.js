@@ -2,6 +2,42 @@
    TBZ 취향표
 ========================================== */
 
+/* ------------------------------------------
+   안전한 localStorage 래퍼.
+   file://로 직접 열었거나, 브라우저 프라이빗 모드,
+   또는 저장소 접근이 막힌 환경(샌드박스 iframe 등)에서는
+   localStorage.getItem/setItem이 예외를 던질 수 있다.
+   이 예외를 잡아주지 않으면 스크립트 실행이 그 지점에서
+   멈춰버려서, 그 아래에 있는 모든 버튼 이벤트 리스너가
+   아예 등록되지 않는다(=화면의 모든 버튼이 안 눌리는 상태).
+   그래서 저장 기능만 조용히 실패하도록 감싸고, 나머지
+   기능(버튼 클릭 등)은 항상 정상 동작하도록 한다.
+------------------------------------------ */
+const safeStorage = {
+    get(key) {
+        try {
+            return localStorage.getItem(key);
+        } catch (e) {
+            console.warn("localStorage 읽기 실패:", e);
+            return null;
+        }
+    },
+    set(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch (e) {
+            console.warn("localStorage 저장 실패:", e);
+        }
+    },
+    remove(key) {
+        try {
+            localStorage.removeItem(key);
+        } catch (e) {
+            console.warn("localStorage 삭제 실패:", e);
+        }
+    }
+};
+
 /* 표(행/열 헤더)에 표시할 멤버 이름 (THE BOYZ 12인 전원) */
 const members = [
     "상연",
@@ -82,7 +118,7 @@ const options = [
    여기에 값이 있으면 기본 color 대신 이 색을 쓴다.
    options 배열의 기본값 자체는 절대 덮어쓰지 않는다. */
 const CUSTOM_COLOR_KEY = "tbz-custom-colors";
-let customColors = JSON.parse(localStorage.getItem(CUSTOM_COLOR_KEY)) || {};
+let customColors = JSON.parse(safeStorage.get(CUSTOM_COLOR_KEY)) || {};
 
 function getOptionColor(option) {
     return customColors[option.name] || option.color;
@@ -90,12 +126,12 @@ function getOptionColor(option) {
 
 function setCustomColor(name, hex) {
     customColors[name] = hex;
-    localStorage.setItem(CUSTOM_COLOR_KEY, JSON.stringify(customColors));
+    safeStorage.set(CUSTOM_COLOR_KEY, JSON.stringify(customColors));
 }
 
 function resetCustomColors() {
     customColors = {};
-    localStorage.removeItem(CUSTOM_COLOR_KEY);
+    safeStorage.remove(CUSTOM_COLOR_KEY);
 }
 
 const STORAGE_KEY = "tbz-dubfes-rps";
@@ -106,7 +142,7 @@ const LR_CELL_COUNT = 12;
    저장된 값이 아예 없는 첫 방문에는, 탈퇴 멤버(WITHDRAWN_INDEXES)를
    기본으로 숨긴 9명 표로 시작한다. */
 const HIDDEN_KEY = "tbz-hidden-members";
-const hiddenRaw = localStorage.getItem(HIDDEN_KEY);
+const hiddenRaw = safeStorage.get(HIDDEN_KEY);
 const hiddenSaved = hiddenRaw
     ? JSON.parse(hiddenRaw)
     : { rows: [...WITHDRAWN_INDEXES], cols: [...WITHDRAWN_INDEXES] };
@@ -114,7 +150,7 @@ let hiddenRows = new Set(hiddenSaved.rows);
 let hiddenCols = new Set(hiddenSaved.cols);
 
 function saveHiddenState() {
-    localStorage.setItem(HIDDEN_KEY, JSON.stringify({
+    safeStorage.set(HIDDEN_KEY, JSON.stringify({
         rows: [...hiddenRows],
         cols: [...hiddenCols]
     }));
@@ -123,7 +159,7 @@ function saveHiddenState() {
 /* 자공자수(본인조합, 대각선 칸) 표시 여부 - 체크박스로 켜고 끔
    기본값은 켜짐(기존 동작과 동일)이라, 꺼본 적 없는 사용자는 "0"이 저장돼 있지 않다. */
 const SELF_PAIR_KEY = "tbz-include-selfpair";
-let includeSelfPair = localStorage.getItem(SELF_PAIR_KEY) !== "0";
+let includeSelfPair = safeStorage.get(SELF_PAIR_KEY) !== "0";
 
 /* 대각선(본인×본인) 칸을 표시할지 여부에 따라 실제로 화면/이미지에 그릴 텍스트를 반환한다.
    토글이 꺼져 있으면 "-"를 보여준다. */
@@ -193,9 +229,9 @@ const HISTORY_LIMIT = 50;
 let historyStack = [];
 let redoStack = [];
 
-let saveData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+let saveData = JSON.parse(safeStorage.get(STORAGE_KEY)) || {};
 
-let lrData = JSON.parse(localStorage.getItem(LR_STORAGE_KEY)) || {
+let lrData = JSON.parse(safeStorage.get(LR_STORAGE_KEY)) || {
     texts: {},
     cells: {},
     photos: {}
@@ -268,7 +304,7 @@ if (selfPairToggle) {
 
     selfPairToggle.addEventListener("change", () => {
         includeSelfPair = selfPairToggle.checked;
-        localStorage.setItem(SELF_PAIR_KEY, includeSelfPair ? "1" : "0");
+        safeStorage.set(SELF_PAIR_KEY, includeSelfPair ? "1" : "0");
         createTable();
     });
 }
@@ -462,7 +498,7 @@ undoBtn.addEventListener("click", () => {
     redoStack.push(JSON.stringify(saveData));
     saveData = JSON.parse(historyStack.pop());
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+    safeStorage.set(STORAGE_KEY, JSON.stringify(saveData));
     createTable();
     updateNavButtons();
 });
@@ -473,7 +509,7 @@ redoBtn.addEventListener("click", () => {
     historyStack.push(JSON.stringify(saveData));
     saveData = JSON.parse(redoStack.pop());
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+    safeStorage.set(STORAGE_KEY, JSON.stringify(saveData));
     createTable();
     updateNavButtons();
 });
@@ -627,7 +663,7 @@ function applySelection(color) {
         });
     }
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+    safeStorage.set(STORAGE_KEY, JSON.stringify(saveData));
     modal.classList.add("hidden");
 }
 
@@ -833,7 +869,7 @@ function toggleLrCell(memberIndex, cellIndex, cellEl) {
 }
 
 function saveLrData() {
-    localStorage.setItem(LR_STORAGE_KEY, JSON.stringify(lrData));
+    safeStorage.set(LR_STORAGE_KEY, JSON.stringify(lrData));
 }
 
 /* 사진 업로드 */
@@ -864,8 +900,8 @@ resetBtn.addEventListener("click", () => {
     if (!confirm("현재 화면의 모든 선택을 초기화할까요?")) return;
 
     if (currentTab === "rps") {
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem(HIDDEN_KEY);
+        safeStorage.remove(STORAGE_KEY);
+        safeStorage.remove(HIDDEN_KEY);
         saveData = {};
         hiddenRows = new Set(WITHDRAWN_INDEXES);
         hiddenCols = new Set(WITHDRAWN_INDEXES);
@@ -881,7 +917,7 @@ resetBtn.addEventListener("click", () => {
         createLrGrid();
         fitCaptureArea();
     } else {
-        localStorage.removeItem(LR_STORAGE_KEY);
+        safeStorage.remove(LR_STORAGE_KEY);
         lrData = { texts: {}, cells: {}, photos: {} };
         createLrGrid();
         fitCaptureArea();
