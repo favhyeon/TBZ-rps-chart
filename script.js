@@ -897,6 +897,13 @@ saveBtn.addEventListener("click", async () => {
     const tabWrap = document.querySelector(".tab-wrap");
     const area = currentTab === "rps" ? captureAreaRps : captureAreaLr;
 
+    /* 저장 처리 중에는 다시 누르지 못하게 막고, 진행 중임을 알려준다.
+       모바일에서는 캡처가 몇 초 걸릴 수 있는데, 버튼이 눌린 채로
+       아무 반응이 없으면 "안 눌린다"고 오해하기 쉽기 때문. */
+    saveBtn.disabled = true;
+    const prevBtnHTML = saveBtn.innerHTML;
+    saveBtn.innerHTML = `<span class="btn-icon">&#8681;</span>저장 중...`;
+
     buttonWrap.style.display = "none";
     tabWrap.style.display = "none";
     dateToggleWrap.style.display = "none";
@@ -909,15 +916,25 @@ saveBtn.addEventListener("click", async () => {
     const prevTransform = area.style.transform;
     area.style.transform = "none";
 
+    /* 모바일 기기는 PC보다 메모리/성능이 부족해서 scale:4로 캡처하면
+       캔버스가 수천만 픽셀 단위가 되어 브라우저 탭이 멈추거나
+       캡처가 조용히 실패할 수 있다. 화면 폭이 좁을 때는 배율을 낮춘다. */
+    const screenWidthForCapture = Math.min(
+        window.innerWidth,
+        document.documentElement.clientWidth
+    );
+    const captureScale = screenWidthForCapture <= MOBILE_BREAKPOINT ? 2 : 4;
+
     try {
         const canvas = await html2canvas(area, {
             backgroundColor: "#ffffff",
-            scale: 4,
+            scale: captureScale,
             useCORS: true,
             logging: false,
             windowWidth: DESKTOP_CAPTURE_WIDTH,
             windowHeight: Math.max(area.scrollHeight, 1600),
             /*
+
              * html2canvas는 textarea 안의 줄바꿈/자동 줄바꿈을 제대로
              * 그리지 못해서(한 줄로만 렌더링되며 잘려 보임), 캡처용으로
              * 복제된 문서 안에서만 textarea를 똑같이 생긴 div로 바꿔치기한다.
@@ -975,6 +992,8 @@ saveBtn.addEventListener("click", async () => {
         buttonWrap.style.display = "flex";
         tabWrap.style.display = "flex";
         dateToggleWrap.style.display = "flex";
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = prevBtnHTML;
     }
 });
 
