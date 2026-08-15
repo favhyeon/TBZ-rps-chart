@@ -389,13 +389,33 @@ tabLr.addEventListener("click", () => switchTab("lr"));
    덥페스 취향표 - 표 생성
 ========================================== */
 
+/* .capture-area(흰 카드)의 좌우 padding 합계.
+   CSS의 .capture-area { padding: 28px 50px 34px; }와 반드시 같은 값으로
+   유지해야 한다. 12인 전체 표시 시 TABLE_MAX_WIDTH(1500)에 이 값을 더하면
+   DESKTOP_CAPTURE_WIDTH(1600)와 정확히 일치하도록 설계되어 있다. */
+const CAPTURE_SIDE_PADDING = DESKTOP_CAPTURE_WIDTH - TABLE_MAX_WIDTH;
+
+/* 덥페스 취향표(rps) 탭에서, 현재 멤버 수에 맞춰 계산된 카드 너비.
+   화면 표시(fitCaptureArea)와 이미지 저장(html2canvas windowWidth) 양쪽에서
+   똑같이 참조해서 항상 "표 + 고정 여백"만큼만 카드가 그려지도록 한다. */
+let rpsCaptureWidth = DESKTOP_CAPTURE_WIDTH;
+
 /* 표시 중인 열(멤버) 개수에 맞춰 표의 실제 너비를 계산해서 적용한다.
    칸 하나의 가로 크기(CELL_WIDTH)는 항상 고정하고, 표 전체 너비만
    늘리거나 줄여서 멤버 수가 적을 때 칸이 길쭉해지는 것을 막는다.
+   이와 함께 표를 감싸는 흰 카드(.capture-area)의 너비도 "표 너비 + 고정
+   좌우 여백"으로 다시 계산해서, 멤버 수가 줄어도 표 밖에 남는 빈 여백이
+   늘어나지 않고 12인일 때와 동일한 비율로 카드가 표를 딱 감싸도록 한다.
    단, 모바일(화면 폭이 좁을 때)에서는 CSS 반응형 규칙(width:100%)이
    그대로 적용되도록 인라인 스타일을 비워둔다. */
 function applyTableWidth(colCount) {
     lastColCount = colCount;
+
+    /* rpsCaptureWidth는 이미지 저장 시(모바일이든 PC든 항상 PC 레이아웃
+       기준으로 캡처) 참조해야 하는 값이라, 화면이 모바일 폭이라 실제
+       DOM에는 적용하지 않는 경우에도 값 자체는 항상 최신으로 계산해 둔다. */
+    const width = Math.min(TABLE_MAX_WIDTH, FIRST_COL_WIDTH + CELL_WIDTH * colCount);
+    rpsCaptureWidth = width + CAPTURE_SIDE_PADDING;
 
     const screenWidth = Math.min(
         window.innerWidth,
@@ -404,11 +424,12 @@ function applyTableWidth(colCount) {
 
     if (screenWidth <= MOBILE_BREAKPOINT) {
         table.style.width = "";
+        captureAreaRps.style.width = "";
         return;
     }
 
-    const width = Math.min(TABLE_MAX_WIDTH, FIRST_COL_WIDTH + CELL_WIDTH * colCount);
     table.style.width = `${width}px`;
+    captureAreaRps.style.width = `${rpsCaptureWidth}px`;
 }
 
 function createTable() {
@@ -953,9 +974,18 @@ saveBtn.addEventListener("click", async () => {
     area.classList.add("capturing");
 
     /* 화면(특히 모바일)에 적용돼 있던 축소/반응형 스타일을 잠시 걷어내고,
-       항상 PC 버전과 동일한 1100px 레이아웃으로 저장되도록 한다. */
+       항상 PC 버전과 동일한 레이아웃으로 저장되도록 한다. */
     const prevTransform = area.style.transform;
     area.style.transform = "none";
+
+    /* rps 탭은 현재 표시 중인 멤버 수에 맞춘 카드 너비(rpsCaptureWidth)를,
+       lr 탭은 기존 고정 너비를 캡처 기준 너비로 사용한다.
+       모바일 화면에서는 applyTableWidth가 area.style.width를 비워두므로,
+       저장 시에는 여기서 명시적으로 다시 채워서 PC와 동일한 비율로
+       캡처되도록 한다. */
+    const prevWidth = area.style.width;
+    const captureWidth = currentTab === "rps" ? rpsCaptureWidth : DESKTOP_CAPTURE_WIDTH;
+    area.style.width = `${captureWidth}px`;
 
     /* 모바일 기기는 PC보다 메모리/성능이 부족해서 scale:4로 캡처하면
        캔버스가 수천만 픽셀 단위가 되어 브라우저 탭이 멈추거나
@@ -972,7 +1002,7 @@ saveBtn.addEventListener("click", async () => {
             scale: captureScale,
             useCORS: true,
             logging: false,
-            windowWidth: DESKTOP_CAPTURE_WIDTH,
+            windowWidth: captureWidth,
             windowHeight: Math.max(area.scrollHeight, 1600),
             /*
 
@@ -1030,6 +1060,7 @@ saveBtn.addEventListener("click", async () => {
     } finally {
         area.classList.remove("capturing");
         area.style.transform = prevTransform;
+        area.style.width = prevWidth;
         buttonWrap.style.display = "flex";
         tabWrap.style.display = "flex";
         dateToggleWrap.style.display = "flex";
@@ -1081,12 +1112,15 @@ function fitCaptureArea() {
 
     applyTableWidth(lastColCount);
 
-    const scale = Math.min(1, screenWidth / DESKTOP_CAPTURE_WIDTH);
+    /* rps 탭은 멤버 수에 따라 카드 너비(rpsCaptureWidth)가 달라지므로
+       그 값을 기준으로, lr 탭은 기존과 동일하게 고정폭을 기준으로 축소한다. */
+    const referenceWidth = currentTab === "rps" ? rpsCaptureWidth : DESKTOP_CAPTURE_WIDTH;
+    const scale = Math.min(1, screenWidth / referenceWidth);
 
     area.style.transformOrigin = "top left";
     area.style.transform = `scale(${scale})`;
 
-    wrap.style.width = `${DESKTOP_CAPTURE_WIDTH * scale}px`;
+    wrap.style.width = `${referenceWidth * scale}px`;
     wrap.style.height = `${area.scrollHeight * scale}px`;
 }
 
