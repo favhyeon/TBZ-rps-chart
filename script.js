@@ -220,15 +220,27 @@ const CELL_WIDTH = 112;
 const FIRST_COL_WIDTH = 160;
 const TABLE_MAX_WIDTH = 1500;
 
+/* .capture-area(흰 카드)의 좌우 padding 합계.
+   CSS의 .capture-area { padding: 28px 50px 34px; }와 반드시 같은 값으로
+   유지해야 한다. 12인 전체 표시 시 TABLE_MAX_WIDTH(1500)에 이 값을 더하면
+   DESKTOP_CAPTURE_WIDTH(1600)와 정확히 일치하도록 설계되어 있다. */
+const CAPTURE_SIDE_PADDING = DESKTOP_CAPTURE_WIDTH - TABLE_MAX_WIDTH;
+
 let currentTarget = null; // { type: "cell", td } | { type: "row", index } | { type: "col", index }
 let currentTab = "rps";
 
-/* applyTableWidth/createTable에서 사용하는 값이라, 이 값들을 실제로
+/* applyTableWidth/createTable에서 사용하는 값들이라, 이 값들을 실제로
    호출하는 아래쪽 createTable() 최초 실행 시점보다 반드시 먼저
    선언되어 있어야 한다(그렇지 않으면 TDZ로 인해
-   "Cannot access 'lastColCount' before initialization" 에러가 나면서
+   "Cannot access 'lastColCount' before initialization" 같은 에러가 나면서
    이 시점 이후의 모든 스크립트 실행이 멈춘다). */
 let lastColCount = 0;
+
+/* 덥페스 취향표(rps) 탭에서, 현재 멤버 수에 맞춰 계산된 카드 너비.
+   화면 표시(fitCaptureArea)와 이미지 저장(html2canvas windowWidth) 양쪽에서
+   똑같이 참조해서 항상 "표 + 고정 여백"만큼만 카드가 그려지도록 한다. */
+let rpsCaptureWidth = DESKTOP_CAPTURE_WIDTH;
+
 let currentPhotoIndex = null;
 let currentBlobUrl = null; // 저장 미리보기/다운로드에 쓰이는 Blob URL (재사용 전 해제)
 
@@ -388,17 +400,6 @@ tabLr.addEventListener("click", () => switchTab("lr"));
 /* ==========================================
    덥페스 취향표 - 표 생성
 ========================================== */
-
-/* .capture-area(흰 카드)의 좌우 padding 합계.
-   CSS의 .capture-area { padding: 28px 50px 34px; }와 반드시 같은 값으로
-   유지해야 한다. 12인 전체 표시 시 TABLE_MAX_WIDTH(1500)에 이 값을 더하면
-   DESKTOP_CAPTURE_WIDTH(1600)와 정확히 일치하도록 설계되어 있다. */
-const CAPTURE_SIDE_PADDING = DESKTOP_CAPTURE_WIDTH - TABLE_MAX_WIDTH;
-
-/* 덥페스 취향표(rps) 탭에서, 현재 멤버 수에 맞춰 계산된 카드 너비.
-   화면 표시(fitCaptureArea)와 이미지 저장(html2canvas windowWidth) 양쪽에서
-   똑같이 참조해서 항상 "표 + 고정 여백"만큼만 카드가 그려지도록 한다. */
-let rpsCaptureWidth = DESKTOP_CAPTURE_WIDTH;
 
 /* 표시 중인 열(멤버) 개수에 맞춰 표의 실제 너비를 계산해서 적용한다.
    칸 하나의 가로 크기(CELL_WIDTH)는 항상 고정하고, 표 전체 너비만
